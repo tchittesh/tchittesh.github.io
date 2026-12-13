@@ -16,7 +16,6 @@ What if we could use recent advances in self-supervised learning to associate vo
 This is not a new idea. Organizations like [Project CETI](https://www.projectceti.org/) and [Earth Species Project](https://www.earthspecies.org/) are making good headway in similar efforts to decode animal communication.
 In this project, I attempt to do some smaller scale research in my backyard.
 
-
 ## Research Plan
 
 Meaning must be grounded in the real world. As a result, to understand birdcalls, we must first collect a large multimodal dataset.
@@ -31,7 +30,6 @@ Meaning must be grounded in the real world. As a result, to understand birdcalls
   <video src="/assets/video/wild_robot_language.mp4" autoplay controls muted playsinline style="width:100%;display:block;"></video>
   <figcaption style="text-align:center;font-style:italic;font-size:0.9em;margin-top:0.5rem;">This is what I want to do, in a nutshell. (Clip from <a href="https://en.wikipedia.org/wiki/The_Wild_Robot">The Wild Robot</a>, © 2024 DreamWorks Animation.)</figcaption>
 </figure>
-
 
 ## Updates
 
