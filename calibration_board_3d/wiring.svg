@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1030 610" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">Acoustic calibration board wiring</title>
+  <desc id="desc">A USB power bank powers a Raspberry Pi Pico W. The Pico's VBUS pin powers two MAX98357A I2S amplifiers, which share the I2S bit clock (GP10), word select (GP11) and data (GP12) lines. GP0 and GP1 drive each amplifier's SD_MODE pin so only one speaker plays at a time. Each amplifier drives one Dayton Audio CE32A-8 speaker.</desc>
+  <style>
+    .box { fill: #f7f8fa; stroke: #4c4f69; stroke-width: 1.6; }
+    .pcb-green { fill: #e3f2e1; stroke: #2f7d32; stroke-width: 1.6; }
+    .pcb-purple { fill: #efe6fb; stroke: #6d3fc0; stroke-width: 1.6; }
+    .title { font-size: 15px; font-weight: 700; fill: #1f2330; }
+    .sub { font-size: 11.5px; fill: #5c6273; }
+    .pin { font-size: 12px; fill: #1f2330; }
+    .pinr { font-size: 12px; fill: #1f2330; text-anchor: end; }
+    .note { font-size: 12px; fill: #3b4050; }
+    .wire { fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+    .dot { stroke: none; }
+    .nc { font-size: 11px; fill: #8a90a0; font-style: italic; }
+  </style>
+  <rect width="1030" height="610" fill="#ffffff"/>
+
+  <!-- Power bank -->
+  <rect class="box" x="30" y="215" width="130" height="90" rx="10"/>
+  <text class="title" x="95" y="250" text-anchor="middle">USB power bank</text>
+  <text class="sub" x="95" y="270" text-anchor="middle">5 V</text>
+  <rect x="160" y="252" width="10" height="16" fill="#4c4f69"/>
+  <path class="wire" stroke="#4c4f69" stroke-width="4" d="M170 260 H205 V62 H315 V80"/>
+  <text class="sub" x="212" y="56">USB cable</text>
+
+  <!-- Pico W -->
+  <rect class="pcb-green" x="230" y="90" width="170" height="380" rx="8"/>
+  <rect x="300" y="80" width="30" height="14" rx="2" fill="#9aa0ad" stroke="#4c4f69"/>
+  <text class="title" x="244" y="198">Raspberry Pi Pico W</text>
+  <text class="sub" x="244" y="214">MicroPython firmware</text>
+  <!-- Pico pins (right edge) -->
+  <g>
+    <text class="pinr" x="390" y="134">GP0 · pin 1</text>
+    <text class="pinr" x="390" y="169">GP1 · pin 2</text>
+    <text class="pinr" x="390" y="234">GP10 · pin 14</text>
+    <text class="pinr" x="390" y="269">GP11 · pin 15</text>
+    <text class="pinr" x="390" y="304">GP12 · pin 16</text>
+    <text class="pinr" x="390" y="374">GND · pin 38</text>
+    <text class="pinr" x="390" y="424">VBUS · pin 40</text>
+  </g>
+
+  <!-- Amp 0 -->
+  <rect class="pcb-purple" x="600" y="60" width="140" height="200" rx="8"/>
+  <text class="title" x="670" y="48" text-anchor="middle">MAX98357A #0</text>
+  <g>
+    <text class="pin" x="608" y="94">VIN</text>
+    <text class="pin" x="608" y="119">GND</text>
+    <text class="pin" x="608" y="144">SD</text>
+    <text class="pin" x="608" y="169">GAIN</text>
+    <text class="pin" x="608" y="194">DIN</text>
+    <text class="pin" x="608" y="219">BCLK</text>
+    <text class="pin" x="608" y="244">LRC</text>
+    <text class="pinr" x="732" y="144">+</text>
+    <text class="pinr" x="732" y="184">−</text>
+  </g>
+  <text class="nc" x="650" y="169">n/c · 9 dB</text>
+
+  <!-- Amp 1 -->
+  <rect class="pcb-purple" x="600" y="320" width="140" height="200" rx="8"/>
+  <text class="title" x="670" y="308" text-anchor="middle">MAX98357A #1</text>
+  <g>
+    <text class="pin" x="608" y="354">VIN</text>
+    <text class="pin" x="608" y="379">GND</text>
+    <text class="pin" x="608" y="404">SD</text>
+    <text class="pin" x="608" y="429">GAIN</text>
+    <text class="pin" x="608" y="454">DIN</text>
+    <text class="pin" x="608" y="479">BCLK</text>
+    <text class="pin" x="608" y="504">LRC</text>
+    <text class="pinr" x="732" y="404">+</text>
+    <text class="pinr" x="732" y="444">−</text>
+  </g>
+  <text class="nc" x="650" y="429">n/c · 9 dB</text>
+
+  <!-- Wires: Pico pin -> bus -> amp pins -->
+  <!-- VBUS (red) -->
+  <path class="wire" stroke="#d20f39" d="M400 420 H425 V90 H600 M425 350 H600"/>
+  <!-- GND (dark) -->
+  <path class="wire" stroke="#3b4050" d="M400 370 H445 V115 H600 M445 375 H600"/>
+  <!-- BCLK (blue) -->
+  <path class="wire" stroke="#1e66f5" d="M400 230 H465 V215 H600 M465 230 V475 H600"/>
+  <!-- LRC (green) -->
+  <path class="wire" stroke="#40a02b" d="M400 265 H485 V240 H600 M485 265 V500 H600"/>
+  <!-- DIN (orange) -->
+  <path class="wire" stroke="#fe640b" d="M400 300 H505 V190 H600 M505 300 V450 H600"/>
+  <!-- SD0 (purple) -->
+  <path class="wire" stroke="#8839ef" d="M400 130 H525 V140 H600"/>
+  <!-- SD1 (pink) -->
+  <path class="wire" stroke="#ea76cb" d="M400 165 H545 V400 H600"/>
+  <!-- Junction dots -->
+  <g class="dot">
+    <circle cx="425" cy="350" r="4" fill="#d20f39"/>
+    <circle cx="445" cy="370" r="4" fill="#3b4050"/>
+    <circle cx="465" cy="230" r="4" fill="#1e66f5"/>
+    <circle cx="485" cy="265" r="4" fill="#40a02b"/>
+    <circle cx="505" cy="300" r="4" fill="#fe640b"/>
+  </g>
+
+  <!-- Speakers -->
+  <g>
+    <path class="wire" stroke="#d20f39" d="M740 140 H800 V150 H830"/>
+    <path class="wire" stroke="#3b4050" d="M740 180 H800 V170 H830"/>
+    <rect x="830" y="140" width="22" height="40" fill="#3b4050"/>
+    <path d="M852 140 L885 115 V205 L852 180 Z" fill="#5c6273"/>
+    <text class="title" x="895" y="148">Speaker 0</text>
+    <text class="sub" x="895" y="165">CE32A-8 · 8 Ω</text>
+    <text class="sub" x="895" y="181">200 Hz → 8 kHz</text>
+    <text class="sub" x="895" y="197">left edge</text>
+  </g>
+  <g>
+    <path class="wire" stroke="#d20f39" d="M740 400 H800 V410 H830"/>
+    <path class="wire" stroke="#3b4050" d="M740 440 H800 V430 H830"/>
+    <rect x="830" y="400" width="22" height="40" fill="#3b4050"/>
+    <path d="M852 400 L885 375 V465 L852 440 Z" fill="#5c6273"/>
+    <text class="title" x="895" y="408">Speaker 1</text>
+    <text class="sub" x="895" y="425">CE32A-8 · 8 Ω</text>
+    <text class="sub" x="895" y="441">500 Hz → 10 kHz</text>
+    <text class="sub" x="895" y="457">right edge</text>
+  </g>
+
+  <!-- Legend -->
+  <g transform="translate(30 548)">
+    <line x1="0" y1="0" x2="22" y2="0" class="wire" stroke="#d20f39"/><text class="note" x="28" y="4">5 V (VBUS)</text>
+    <line x1="120" y1="0" x2="142" y2="0" class="wire" stroke="#3b4050"/><text class="note" x="148" y="4">ground</text>
+    <line x1="215" y1="0" x2="237" y2="0" class="wire" stroke="#1e66f5"/><text class="note" x="243" y="4">BCLK bit clock</text>
+    <line x1="350" y1="0" x2="372" y2="0" class="wire" stroke="#40a02b"/><text class="note" x="378" y="4">LRC word select</text>
+    <line x1="492" y1="0" x2="514" y2="0" class="wire" stroke="#fe640b"/><text class="note" x="520" y="4">DIN audio data</text>
+    <line x1="630" y1="0" x2="652" y2="0" class="wire" stroke="#8839ef"/><line x1="656" y1="0" x2="678" y2="0" class="wire" stroke="#ea76cb"/><text class="note" x="684" y="4">SD_MODE enable, one per amp</text>
+    <text class="note" x="0" y="34">The three I2S lines are a bus shared by both amps. Only the amp whose SD_MODE line is high plays; the other stays shut down.</text>
+  </g>
+</svg>

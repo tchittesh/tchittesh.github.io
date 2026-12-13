@@ -1,0 +1,978 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Acoustic calibration board, 3D model</title>
+    <style>
+      :root {
+        --bg: #0e1114;
+        --panel: rgba(22, 26, 31, 0.92);
+        --border: #2a3038;
+        --text: #eef0f2;
+        --muted: #98a1ab;
+        --accent: #3dd9db;
+        --font: "Helvetica Neue", Helvetica, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font);
+        overflow: hidden;
+      }
+      #scene {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+      }
+      .bar {
+        position: absolute;
+        top: 12px;
+        left: 12px;
+        right: 12px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+        pointer-events: none;
+      }
+      .bar > * {
+        pointer-events: auto;
+      }
+      .seg {
+        display: inline-flex;
+        border: 1px solid var(--border);
+        background: var(--panel);
+        border-radius: 999px;
+        padding: 3px;
+        gap: 3px;
+      }
+      .seg button {
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font: 600 13px var(--font);
+        padding: 7px 13px;
+        border-radius: 999px;
+        cursor: pointer;
+      }
+      .seg button.on {
+        background: var(--text);
+        color: var(--bg);
+      }
+      .hint {
+        color: var(--muted);
+        font-size: 12.5px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        padding: 7px 11px;
+        border-radius: 999px;
+      }
+      #tip {
+        position: absolute;
+        max-width: 320px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 11px 13px 12px;
+        font-size: 13px;
+        line-height: 1.45;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 100ms;
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+      }
+      #tip.show {
+        opacity: 1;
+      }
+      #tip h3 {
+        margin: 0 0 2px;
+        font-size: 14.5px;
+      }
+      #tip .part {
+        color: var(--accent);
+        font-size: 12px;
+        margin-bottom: 6px;
+      }
+      #tip ul {
+        margin: 6px 0 0;
+        padding-left: 16px;
+        color: #cfd4da;
+      }
+      #tip li {
+        margin: 2px 0;
+      }
+      #tip p {
+        margin: 0;
+        color: #cfd4da;
+      }
+      .chip {
+        margin-left: auto;
+        border: 1px solid var(--border);
+        background: var(--panel);
+        color: var(--text);
+        font: 600 13px var(--font);
+        padding: 8px 14px;
+        border-radius: 999px;
+        cursor: pointer;
+      }
+      .chip:hover,
+      .chip.on {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      #wiring {
+        position: absolute;
+        inset: 0;
+        padding: 60px 12px 12px;
+        display: none;
+        place-items: center;
+        background: rgba(14, 17, 20, 0.8);
+      }
+      #wiring.show {
+        display: grid;
+      }
+      #wiring img {
+        max-width: 100%;
+        max-height: 100%;
+        background: #fff;
+        border-radius: 10px;
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+      }
+      .loading {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        color: var(--muted);
+        font-size: 14px;
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div class="loading" id="loading">Loading 3D model…</div>
+    <canvas id="scene"></canvas>
+    <div id="wiring"><img src="wiring.svg" alt="Wiring diagram: Pico W driving two MAX98357A amps on a shared I2S bus, one speaker each" /></div>
+    <div class="bar">
+      <div class="seg" id="views">
+        <button data-view="front" class="on">Front</button>
+        <button data-view="back">Back</button>
+        <button data-view="side">Side</button>
+      </div>
+      <div class="hint" id="hint">Drag to rotate · scroll to zoom · hover a part for details</div>
+      <button class="chip" id="wiring-chip">Show wiring diagram</button>
+    </div>
+    <div id="tip"></div>
+
+    <script type="module">
+      import * as THREE from "three";
+      import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+      import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+
+      // ── Dimensions (mm). Board frame: origin at the board's centre, +x right and +y up seen from the front, +z toward the camera.
+      const BOARD = 609.6,
+        THICK = 4,
+        CORNER_R = 14;
+      const SLOT = { w: 26, h: 124, x: BOARD / 2 - 22 }; // handle slots, centred at mid-height
+      const TAG = { size: 60, space: 25, n: 6 }; // tag36h11, 6×6 tags (FCP board)
+      const SPEAKER_X = BOARD / 2 - 22; // centred on the handle slots (fit: ≈0.58 m apart)
+      const FRONT_Z = THICK / 2,
+        BACK_Z = -THICK / 2;
+
+      // ── Part descriptions (shown on hover).
+      const INFO = {
+        board: {
+          title: "AprilTag calibration board",
+          part: "24 × 24 in printed board · tag36h11, 6 × 6 tags",
+          items: [
+            "36 tags (IDs 0–35), 60 mm each with 25 mm spacing",
+            "The camera detects the tags and recovers the board's full 3D pose for every chirp",
+            "The same board is used for the camera intrinsics",
+            "Printed axes (bottom left) define the board frame the calibration uses",
+          ],
+        },
+        speaker0: {
+          title: "Speaker 0 (left)",
+          part: "Dayton Audio CE32A-8 · 32 mm full-range driver, 8 Ω",
+          items: [
+            "Chirp: 100 ms log sweep, 200 Hz → 8 kHz",
+            "Plays every other chirp, roughly every 6 s",
+            "Taped over the handle slot at mid-height, cone toward the camera; the magnet sits inside the slot",
+            "Position on the board is solved for during calibration, not measured",
+          ],
+        },
+        speaker1: {
+          title: "Speaker 1 (right)",
+          part: "Dayton Audio CE32A-8 · 32 mm full-range driver, 8 Ω",
+          items: [
+            "Chirp: 100 ms log sweep, 500 Hz → 10 kHz",
+            "Alternates with speaker 0, about 3 s apart",
+            "Taped over the handle slot at mid-height, cone toward the camera; the magnet sits inside the slot",
+            "Fitted ≈ 0.58 m from speaker 0",
+          ],
+        },
+        amp0: {
+          title: "Amplifier #0 → speaker 0",
+          part: "MAX98357A I2S class-D amp breakout",
+          items: [
+            "Takes digital I2S audio directly: no DAC needed",
+            "VIN ← VBUS 5 V · GND ← ground",
+            "BCLK ← GP10 · LRC ← GP11 · DIN ← GP12 (shared bus)",
+            "SD ← GP0: high plays, low shuts the amp down",
+            "GAIN unconnected (9 dB)",
+          ],
+        },
+        amp1: {
+          title: "Amplifier #1 → speaker 1",
+          part: "MAX98357A I2S class-D amp breakout",
+          items: [
+            "Same I2S bus and power as amp #0",
+            "SD ← GP1: only one amp is awake at a time, so only one speaker plays",
+            "GAIN unconnected (9 dB)",
+          ],
+        },
+        pico: {
+          title: "Microcontroller",
+          part: "Raspberry Pi Pico W (RP2040) · MicroPython",
+          items: [
+            "Runs pico/main.py on boot",
+            "Pre-computes both chirps (96 kHz, 16-bit) and streams them over I2S",
+            "Raises one SD_MODE pin per chirp, alternating speakers",
+            "Free-running: no link to the recorder; speaker identity comes from the alternation",
+          ],
+        },
+        proto: {
+          title: "Protoboard strip",
+          part: "Holds the Pico and both amps",
+          items: [
+            "Full-size solderable breadboard: the Pico and both amps plug into its rows",
+            "Carries the shared 5 V, ground and I2S (BCLK, LRC, DIN) lines",
+            "Short jumpers for each amp's SD_MODE line",
+          ],
+        },
+        battery: {
+          title: "Power bank",
+          part: "USB power bank · 5 V",
+          items: [
+            "Powers the Pico over USB",
+            "The Pico's VBUS pin (pin 40) passes the 5 V straight to both amps",
+            "Only one speaker plays at a time, so the draw is small",
+          ],
+        },
+        usb: {
+          title: "USB cable",
+          part: "Power bank → Pico W",
+          items: ["5 V power only; the firmware runs on its own", "A long loop, so the bank can sit anywhere on the board"],
+        },
+        leads: {
+          title: "Speaker leads",
+          part: "Two-conductor speaker wire",
+          items: ["From each amp's + / − output, through the handle slot, to its speaker", "Keep the polarity the same on both speakers"],
+        },
+        jumpers: {
+          title: "I2S bus and control wiring",
+          part: "Jumper wires on the protoboard",
+          items: [
+            "GP10 → BCLK, GP11 → LRC, GP12 → DIN on both amps",
+            "GP0 → SD on amp #0, GP1 → SD on amp #1",
+            "VBUS → VIN and GND → GND on both amps",
+          ],
+        },
+      };
+      const PART_ORDER = ["board", "speaker0", "speaker1", "pico", "amp0", "amp1", "proto", "battery", "usb", "leads", "jumpers"];
+
+      // ── Renderer, camera, controls.
+      const canvas = document.getElementById("scene");
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0e1114);
+      const camera = new THREE.PerspectiveCamera(35, 1, 40, 6000);
+      const controls = new OrbitControls(camera, canvas);
+      controls.enableDamping = true;
+      controls.minDistance = 250;
+      controls.maxDistance = 2400;
+      controls.autoRotate = true;
+      controls.autoRotateSpeed = 0.6;
+      controls.addEventListener("start", () => {
+        controls.autoRotate = false;
+      });
+
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x334050, 1.1));
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.6);
+      keyLight.position.set(500, 700, 900);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(2048, 2048);
+      keyLight.shadow.bias = -0.0005;
+      keyLight.shadow.normalBias = 1.5;
+      Object.assign(keyLight.shadow.camera, { left: -500, right: 500, top: 500, bottom: -500, near: 100, far: 3000 });
+      scene.add(keyLight);
+      const backLight = new THREE.DirectionalLight(0xffffff, 1.0);
+      backLight.position.set(-400, 300, -900);
+      scene.add(backLight);
+
+      const root = new THREE.Group();
+      scene.add(root);
+      const pickable = [];
+      const partMeshes = Object.fromEntries(PART_ORDER.map((k) => [k, []]));
+      function tag(mesh, key) {
+        mesh.userData.part = key;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        pickable.push(mesh);
+        partMeshes[key].push(mesh);
+        return mesh;
+      }
+      const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.05, ...extra });
+
+      // ── Board: rounded square with two handle slots.
+      function roundedRect(shape, x, y, w, h, r) {
+        shape.moveTo(x + r, y);
+        shape.lineTo(x + w - r, y);
+        shape.quadraticCurveTo(x + w, y, x + w, y + r);
+        shape.lineTo(x + w, y + h - r);
+        shape.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        shape.lineTo(x + r, y + h);
+        shape.quadraticCurveTo(x, y + h, x, y + h - r);
+        shape.lineTo(x, y + r);
+        shape.quadraticCurveTo(x, y, x + r, y);
+        return shape;
+      }
+      function boardShape() {
+        const shape = roundedRect(new THREE.Shape(), -BOARD / 2, -BOARD / 2, BOARD, BOARD, CORNER_R);
+        for (const sx of [-SLOT.x, SLOT.x]) shape.holes.push(roundedRect(new THREE.Path(), sx - SLOT.w / 2, -SLOT.h / 2, SLOT.w, SLOT.h, SLOT.w / 2));
+        return shape;
+      }
+      const body = new THREE.Mesh(
+        new THREE.ExtrudeGeometry(boardShape(), { depth: THICK, bevelEnabled: false, curveSegments: 16 }),
+        mat(0xf4f4f2, { roughness: 0.8 })
+      );
+      body.position.z = -THICK / 2;
+      root.add(tag(body, "board"));
+
+      // Front print: the board's real tag36h11 codes (IDs 0–35, from OpenCV, rotated 180° as printed), drawn on a canvas.
+      const TAG_CODES = [
+        9027480491, 39411318427, 30208431291, 6771154471, 18275881943, 14442412239, 43230320288, 11684587016, 48720743748, 20972264036, 26265354028,
+        45957423100, 23971120578, 67138409186, 40737487218, 31560589898, 7695493530, 13479304214, 36589348822, 23473065086, 65809832833, 12442190241,
+        34264886065, 63152817401, 15321617221, 57876259765, 3753801357, 24922161949, 49871288907, 18950381675, 29540865319, 24634620852, 8156883906,
+        37253612650, 44660826918, 22549542422,
+      ];
+      function patternTexture() {
+        const px = 2048,
+          s = px / BOARD; // pixels per mm
+        const c = document.createElement("canvas");
+        c.width = c.height = px;
+        const g = c.getContext("2d");
+        g.fillStyle = "#f7f7f5";
+        g.fillRect(0, 0, px, px);
+        const pitch = TAG.size + TAG.space;
+        const span = TAG.n * TAG.size + (TAG.n + 1) * TAG.space;
+        const x0 = (BOARD - span) / 2,
+          y0 = (BOARD - span) / 2; // top-left of the pattern, in mm from the board's top-left
+        g.fillStyle = "#111";
+        for (let i = 0; i <= TAG.n; i++)
+          for (let j = 0; j <= TAG.n; j++) g.fillRect((x0 + i * pitch) * s, (y0 + j * pitch) * s, TAG.space * s, TAG.space * s);
+        const cell = TAG.size / 8;
+        g.font = `${6 * s}px Helvetica, Arial, sans-serif`;
+        g.textAlign = "center";
+        for (let row = 0; row < TAG.n; row++) {
+          for (let col = 0; col < TAG.n; col++) {
+            const id = (TAG.n - 1 - row) * TAG.n + col;
+            const tx = x0 + TAG.space + col * pitch,
+              ty = y0 + TAG.space + row * pitch;
+            g.fillStyle = "#111";
+            g.fillRect(tx * s, ty * s, TAG.size * s, TAG.size * s);
+            g.fillStyle = "#f7f7f5";
+            for (let k = 0; k < 36; k++) {
+              if (Math.floor(TAG_CODES[id] / 2 ** (35 - k)) % 2 === 0) continue;
+              const a = 6 - (k % 6),
+                b = 6 - Math.floor(k / 6); // 180° rotation
+              g.fillRect((tx + a * cell) * s - 0.5, (ty + b * cell) * s - 0.5, cell * s + 1, cell * s + 1);
+            }
+            g.fillStyle = "#222";
+            g.fillText(`ID ${id}`, (tx + TAG.size / 2) * s, (ty + TAG.size + 9) * s);
+          }
+        }
+        // Axes and spec text, bottom left.
+        const ox = 18 * s,
+          oy = (BOARD - 18) * s;
+        const arrow = (dx, dy, color) => {
+          g.strokeStyle = g.fillStyle = color;
+          g.lineWidth = 1.6 * s;
+          g.beginPath();
+          g.moveTo(ox, oy);
+          g.lineTo(ox + dx * 0.88, oy + dy * 0.88);
+          g.stroke();
+          const n = Math.hypot(dx, dy),
+            ux = dx / n,
+            uy = dy / n;
+          g.beginPath();
+          g.moveTo(ox + dx, oy + dy);
+          g.lineTo(ox + dx - ux * 7 * s - uy * 3.5 * s, oy + dy - uy * 7 * s + ux * 3.5 * s);
+          g.lineTo(ox + dx - ux * 7 * s + uy * 3.5 * s, oy + dy - uy * 7 * s - ux * 3.5 * s);
+          g.fill();
+        };
+        arrow(0, -40 * s, "#3a9a3a");
+        arrow(40 * s, 0, "#d23a2a");
+        g.fillStyle = "#222";
+        g.font = `${6 * s}px Helvetica, Arial, sans-serif`;
+        g.fillText("Y", ox, oy - 44 * s);
+        g.fillText("X", ox + 46 * s, oy + 2 * s);
+        g.textAlign = "left";
+        g.font = `${5.5 * s}px Helvetica, Arial, sans-serif`;
+        g.fillText("FCP_t36h11 6x6 tsize:60mm tspace:25mm", ox + 3 * s, oy - 9 * s);
+        g.fillText("border bits:1 Board size:24in x 24in", ox + 3 * s, oy - 2.5 * s);
+        const texture = new THREE.CanvasTexture(c);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        texture.repeat.set(1 / BOARD, 1 / BOARD);
+        texture.offset.set(0.5, 0.5);
+        return texture;
+      }
+      // The print sits 0.5 mm proud of the board and uses a polygon offset, so it never z-fights with the board face.
+      const print = new THREE.Mesh(
+        new THREE.ShapeGeometry(boardShape(), 16),
+        mat(0xffffff, { map: patternTexture(), roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+      );
+      print.position.z = FRONT_Z + 0.5;
+      root.add(tag(print, "board"));
+      print.castShadow = false;
+
+      // ── Speakers: CE32A-8 (32 mm square frame, round cone), taped to the front over the handle slots.
+      function labelTexture() {
+        const c = document.createElement("canvas");
+        c.width = c.height = 256;
+        const g = c.getContext("2d");
+        g.fillStyle = "#d9dcdf";
+        g.fillRect(0, 0, 256, 256);
+        g.fillStyle = "#222";
+        g.textAlign = "center";
+        g.font = "bold 46px Helvetica, Arial, sans-serif";
+        g.fillText("CE32A-8", 128, 118);
+        g.font = "40px Helvetica, Arial, sans-serif";
+        g.fillText("2W 8\u03a9", 128, 170);
+        const texture = new THREE.CanvasTexture(c);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        return texture;
+      }
+      const SPEAKER_LABEL = labelTexture();
+      function speaker(x, key) {
+        const group = new THREE.Group();
+        group.position.set(x, 0, FRONT_Z + 0.5);
+        const black = mat(0x18191b, { roughness: 0.55 });
+        // Square frame with a round opening, and four corner mounting holes.
+        const outline = roundedRect(new THREE.Shape(), -16, -16, 32, 32, 3);
+        const opening = new THREE.Path();
+        opening.absarc(0, 0, 13.2, 0, Math.PI * 2, true);
+        outline.holes.push(opening);
+        for (const [hx, hy] of [
+          [-12.5, -12.5],
+          [12.5, -12.5],
+          [12.5, 12.5],
+          [-12.5, 12.5],
+        ]) {
+          const hole = new THREE.Path();
+          hole.absarc(hx, hy, 1.3, 0, Math.PI * 2, true);
+          outline.holes.push(hole);
+        }
+        const frame = tag(new THREE.Mesh(new THREE.ExtrudeGeometry(outline, { depth: 3, bevelEnabled: false, curveSegments: 24 }), black), key);
+        group.add(frame);
+        // Surround, cone and dust cap (a lathe profile, facing the camera).
+        const profile = [
+          [13.4, 2.6],
+          [12.6, 3.3],
+          [11.6, 2.7],
+          [10.8, 2.4],
+          [5.5, 0.6],
+          [5.2, 0.6],
+        ].map(([r, z]) => new THREE.Vector2(r, z));
+        const cone = tag(new THREE.Mesh(new THREE.LatheGeometry(profile, 48), mat(0x232427, { roughness: 0.85, side: THREE.DoubleSide })), key);
+        cone.rotation.x = Math.PI / 2;
+        group.add(cone);
+        const cap = tag(
+          new THREE.Mesh(new THREE.SphereGeometry(5.4, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2.6), mat(0x2e3034, { roughness: 0.4, metalness: 0.2 })),
+          key
+        );
+        cap.rotation.x = Math.PI / 2;
+        cap.position.z = -2.3;
+        group.add(cap);
+        // Basket and magnet cup behind the frame, sitting inside the slot; the label faces the back.
+        const basket = tag(new THREE.Mesh(new THREE.CylinderGeometry(13, 11, 4, 40, 1, true), mat(0x1c1d20, { side: THREE.DoubleSide })), key);
+        basket.rotation.x = Math.PI / 2;
+        basket.position.z = -2;
+        group.add(basket);
+        const magnet = tag(new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 7, 40), mat(0xa9adb3, { metalness: 0.8, roughness: 0.3 })), key);
+        magnet.rotation.x = Math.PI / 2;
+        magnet.position.z = -7.5;
+        group.add(magnet);
+        const label = tag(new THREE.Mesh(new THREE.CircleGeometry(9.5, 40), mat(0xffffff, { map: SPEAKER_LABEL, roughness: 0.7 })), key);
+        label.rotation.y = Math.PI;
+        label.position.z = -11.05;
+        group.add(label);
+        // Solder tabs on the frame's lower edge.
+        for (const tx of [-4, 4]) {
+          const tab = tag(new THREE.Mesh(new THREE.BoxGeometry(2.4, 3, 0.4), mat(0xc9a14a, { metalness: 0.9, roughness: 0.3 })), key);
+          tab.position.set(tx, -17, 1.5);
+          group.add(tab);
+        }
+        root.add(group);
+        return group;
+      }
+      speaker(-SPEAKER_X, "speaker0");
+      speaker(SPEAKER_X, "speaker1");
+
+      // ── Electronics on the back (z < 0). Positions are measured from the photo of the back (≈0.24 mm per pixel).
+      const back = new THREE.Group();
+      back.position.z = BACK_Z;
+      back.rotation.y = Math.PI; // build in "seen from behind" coordinates: +x is the viewer's right when looking at the back
+      root.add(back);
+      function onBack(mesh, x, y, z) {
+        mesh.position.set(x, y, z);
+        back.add(mesh);
+        return mesh;
+      }
+
+      // Protoboard: full-size solderable breadboard, black with gold pads.
+      const PROTO = { x: -13, y: 53, w: 51, h: 171, z: 1.6 };
+      function protoTexture() {
+        const ppm = 8,
+          c = document.createElement("canvas");
+        c.width = PROTO.w * ppm;
+        c.height = PROTO.h * ppm;
+        const g = c.getContext("2d");
+        g.fillStyle = "#15171a";
+        g.fillRect(0, 0, c.width, c.height);
+        const ring = (x, y) => {
+          g.beginPath();
+          g.arc(x * ppm, y * ppm, 0.95 * ppm, 0, Math.PI * 2);
+          g.fillStyle = "#c79a45";
+          g.fill();
+          g.beginPath();
+          g.arc(x * ppm, y * ppm, 0.45 * ppm, 0, Math.PI * 2);
+          g.fillStyle = "#2a2a2a";
+          g.fill();
+        };
+        const pitch = 2.54,
+          mid = PROTO.w / 2;
+        const columns = [3.6, 6.1, PROTO.w - 6.1, PROTO.w - 3.6];
+        for (let i = 0; i < 5; i++) columns.push(mid - 3.8 - (4 - i) * pitch, mid + 3.8 + i * pitch);
+        for (let r = 0; r < 63; r++) for (const x of columns) ring(x, 6 + r * pitch);
+        g.fillStyle = "#c9c9c9";
+        g.font = `${2.2 * ppm}px Helvetica, Arial, sans-serif`;
+        g.save();
+        g.translate(mid * ppm, 120 * ppm);
+        g.rotate(Math.PI / 2);
+        g.textAlign = "center";
+        g.fillText("FULL-SIZED BREADBOARD", 0, 0.8 * ppm);
+        g.restore();
+        for (const y of [2.6, PROTO.h - 2.6]) {
+          g.beginPath();
+          g.arc(mid * ppm, y * ppm, 1.6 * ppm, 0, Math.PI * 2);
+          g.fillStyle = "#c79a45";
+          g.fill();
+        }
+        const texture = new THREE.CanvasTexture(c);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.anisotropy = 8;
+        return texture;
+      }
+      const protoMaterials = [
+        mat(0x15171a),
+        mat(0x15171a),
+        mat(0x15171a),
+        mat(0x15171a),
+        mat(0xffffff, { map: protoTexture(), roughness: 0.5, metalness: 0.2 }),
+        mat(0x15171a),
+      ];
+      onBack(tag(new THREE.Mesh(new THREE.BoxGeometry(PROTO.w, PROTO.h, PROTO.z), protoMaterials), "proto"), PROTO.x, PROTO.y, PROTO.z / 2);
+
+      // Raspberry Pi Pico W at the top of the protoboard, USB toward the top edge.
+      const PICO = { x: PROTO.x + 1, y: 110, z: PROTO.z + 8.5 };
+      onBack(tag(new THREE.Mesh(new THREE.BoxGeometry(21, 51, 1), mat(0x1f7a3a, { roughness: 0.55 })), "pico"), PICO.x, PICO.y, PICO.z);
+      for (const [w, h, d, dy, color, metal] of [
+        [7, 7, 0.9, -0.7, 0x18191b, 0.1], // RP2040
+        [10, 11, 1.6, -13.7, 0xc3c7cb, 0.9], // wireless module can
+        [8, 5.5, 2.8, 23.5, 0xb3b7bd, 0.9], // micro-USB
+        [3.4, 4.4, 1.4, 11, 0xf2f2f2, 0.0], // BOOTSEL
+        [2.4, 1.4, 0.6, 15.5, 0x9cff9c, 0.0], // LED
+      ]) {
+        onBack(
+          tag(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, { metalness: metal, roughness: 0.4 })), "pico"),
+          PICO.x + (w === 3.4 ? -5 : w === 2.4 ? 5 : 0),
+          PICO.y + dy,
+          PICO.z + 0.5 + d / 2
+        );
+      }
+      for (const side of [-1, 1]) {
+        onBack(tag(new THREE.Mesh(new THREE.BoxGeometry(2.5, 51, 8.5), mat(0x15161a)), "pico"), PICO.x + side * 8.9, PICO.y, PROTO.z + 4.25);
+        for (let i = 0; i < 20; i++) {
+          // castellated pads
+          onBack(
+            tag(new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.4, 0.2), mat(0xd4a64c, { metalness: 0.9, roughness: 0.3 })), "pico"),
+            PICO.x + side * 9.6,
+            PICO.y - 24.1 + i * 2.54,
+            PICO.z + 0.6
+          );
+        }
+      }
+
+      // Two MAX98357A breakouts in a column under the Pico: header on the left, screw terminal on the right.
+      function amp(y, key) {
+        const x = PROTO.x + 4.5,
+          z = PROTO.z + 8.5;
+        onBack(tag(new THREE.Mesh(new THREE.BoxGeometry(19.4, 17.4, 1), mat(0x3d2266, { roughness: 0.55 })), key), x, y, z);
+        onBack(tag(new THREE.Mesh(new THREE.BoxGeometry(3, 3, 0.8), mat(0x18191b)), key), x - 1.5, y, z + 0.9);
+        for (const [dx, dy] of [
+          [-3, 4.5],
+          [1.5, 4.5],
+          [-3, -4.5],
+          [1.5, -4.5],
+        ])
+          onBack(tag(new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 0.5), mat(0x2b2b2b)), key), x + dx, y + dy, z + 0.75);
+        onBack(tag(new THREE.Mesh(new THREE.BoxGeometry(7.6, 7.2, 8.5), mat(0x2f8a4a, { roughness: 0.5 })), key), x + 6.5, y, z + 4.75);
+        for (const dy of [-1.8, 1.8])
+          onBack(
+            tag(new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.6, 16), mat(0xb8bcc2, { metalness: 0.9, roughness: 0.3 })), key),
+            x + 6.5,
+            y + dy,
+            z + 9.2
+          ).rotation.x = Math.PI / 2;
+        onBack(tag(new THREE.Mesh(new THREE.BoxGeometry(2.5, 17.4, 8.5), mat(0x15161a)), key), x - 8, y, PROTO.z + 4.25);
+      }
+      const AMP_Y = { amp0: 55.7, amp1: 37.9 };
+      for (const [key, y] of Object.entries(AMP_Y)) amp(y, key);
+
+      // Power bank: brushed aluminium, port at the bottom.
+      const BANK = { x: -171, y: 75, w: 66, h: 102, d: 22 };
+      onBack(
+        tag(new THREE.Mesh(new RoundedBoxGeometry(BANK.w, BANK.h, BANK.d, 4, 7), mat(0xc4c7cb, { metalness: 0.7, roughness: 0.42 })), "battery"),
+        BANK.x,
+        BANK.y,
+        BANK.d / 2
+      );
+      onBack(tag(new THREE.Mesh(new THREE.BoxGeometry(12, 3, 6), mat(0x222428)), "battery"), BANK.x - 6, BANK.y - BANK.h / 2 + 1, BANK.d / 2);
+
+      // Cables as tubes along smooth curves, routed as in the photo (back coordinates).
+      function cable(points, radius, color, key) {
+        const curve = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+        return onBack(tag(new THREE.Mesh(new THREE.TubeGeometry(curve, 240, radius, 10, false), mat(color, { roughness: 0.5 })), key), 0, 0, 0);
+      }
+      cable(
+        [
+          [BANK.x - 6, BANK.y - BANK.h / 2 - 4, 11],
+          [-180, -6, 3],
+          [-153, -60, 2.2],
+          [-198, -102, 2.2],
+          [-282, -150, 2.2],
+          [-288, -172, 2.2],
+          [-262, -228, 2.2],
+          [-226, -208, 2.2],
+          [-144, -108, 2.2],
+          [-60, -24, 2.2],
+          [-66, 60, 2.2],
+          [-69, 144, 2.2],
+          [-48, 177, 2.4],
+          [-18, 172, 6],
+          [PICO.x, 145, 12],
+          [PICO.x, 138, 12.4],
+        ],
+        2.0,
+        0x141517,
+        "usb"
+      );
+      // Speaker leads: amp terminals → handle slots → through to each speaker's tabs on the front.
+      // Looking at the back, speaker 0 (front left) is on the viewer's right and speaker 1 on the left.
+      const SLOT_BACK0 = SPEAKER_X,
+        SLOT_BACK1 = -SPEAKER_X;
+      const THROUGH = -BACK_Z + FRONT_Z + 1.5; // back face → front face
+      for (const offset of [-1.2, 1.2]) {
+        cable(
+          [
+            [PROTO.x + 6.5 + offset, AMP_Y.amp0 + 1.8, 18],
+            [10, 30, 6],
+            [48, -12, 1.2],
+            [108, -60, 1.2],
+            [168, -54, 1.2],
+            [216, -30, 1.2],
+            [222, -84, 1.2],
+            [270, -88, 1.2],
+            [304, -84, 1.2],
+            [SLOT_BACK0 + offset, -50, 1],
+            [SLOT_BACK0 + offset, -40, -THROUGH / 2],
+            [SLOT_BACK0 + offset * 3, -24, -THROUGH - 1],
+            [SLOT_BACK0 + offset * 3, -18, -THROUGH - 2],
+          ],
+          0.7,
+          0x0f1012,
+          "leads"
+        );
+        cable(
+          [
+            [PROTO.x + 6.5 + offset, AMP_Y.amp1 + 1.8, 18],
+            [-30, 30, 6],
+            [-120, 18 + offset, 1.2],
+            [-210, 15, 1.2],
+            [-300, 24, 1.2],
+            [-336, 22, 1.2],
+            [-368, 0, 1.2],
+            [-352, -34, 1.2],
+            [-306, -26, 1.2],
+            [SLOT_BACK1 + offset, -40, 1],
+            [SLOT_BACK1 + offset, -32, -THROUGH / 2],
+            [SLOT_BACK1 + offset * 3, -22, -THROUGH - 1],
+            [SLOT_BACK1 + offset * 3, -18, -THROUGH - 2],
+          ],
+          0.7,
+          0x0f1012,
+          "leads"
+        );
+      }
+      // Jumpers on the protoboard, in the colours of the real wires (blue, green, yellow, white).
+      const JZ = PROTO.z + 1;
+      for (const [color, points, radius] of [
+        [
+          0x2f5fd0,
+          [
+            [PROTO.x - 18, 132, JZ + 2],
+            [PROTO.x - 19, 100, JZ + 1],
+            [PROTO.x - 18, 60, JZ + 1],
+            [PROTO.x - 15, 22, JZ + 2],
+          ],
+          0.6,
+        ],
+        [
+          0x1c8f6a,
+          [
+            [PICO.x - 11, 128, JZ + 6],
+            [PICO.x - 12, 100, JZ + 1.5],
+            [PICO.x - 12, 60, JZ + 1.5],
+            [PICO.x - 11, 22, JZ + 2],
+          ],
+          0.6,
+        ],
+        [
+          0x1c8f6a,
+          [
+            [PICO.x - 13.5, 120, JZ + 6],
+            [PICO.x - 14, 90, JZ + 1.5],
+            [PICO.x - 14, 50, JZ + 1.5],
+            [PICO.x - 13, 24, JZ + 2],
+          ],
+          0.6,
+        ],
+        [
+          0xd8b13c,
+          [
+            [PROTO.x - 24, 88, JZ],
+            [PROTO.x - 18, 88.5, JZ + 2],
+            [PROTO.x - 12, 88, JZ],
+          ],
+          0.6,
+        ],
+        [
+          0xd8b13c,
+          [
+            [PROTO.x - 24, 54, JZ],
+            [PROTO.x - 18, 54.5, JZ + 2],
+            [PROTO.x - 12, 54, JZ],
+          ],
+          0.6,
+        ],
+        [
+          0xd8b13c,
+          [
+            [PROTO.x - 24, 50, JZ],
+            [PROTO.x - 18, 50.5, JZ + 2],
+            [PROTO.x - 12, 50, JZ],
+          ],
+          0.6,
+        ],
+        [
+          0xd8b13c,
+          [
+            [PROTO.x - 16, 36, JZ],
+            [PROTO.x - 16.5, 28, JZ + 2],
+            [PROTO.x - 16, 18, JZ],
+          ],
+          0.6,
+        ],
+      ])
+        cable(points, radius, color, "jumpers");
+      // White wires: from the left power rail, over the amps' screw terminals (top ≈ z 19.5), down into the right rail.
+      const RAIL_LEFT = PROTO.x - PROTO.w / 2 + 3.6,
+        RAIL_RIGHT = PROTO.x + PROTO.w / 2 - 3.6;
+      for (const [y, lift] of [
+        [47, 24],
+        [44.5, 22.5],
+        [29, 23],
+        [26.5, 21.5],
+      ])
+        cable(
+          [
+            [RAIL_LEFT, y, PROTO.z],
+            [RAIL_LEFT, y, PROTO.z + 5],
+            [RAIL_LEFT + 7, y + 1, lift - 4],
+            [PROTO.x + 2, y + 2, lift],
+            [RAIL_RIGHT - 7, y + 1, lift - 4],
+            [RAIL_RIGHT, y, PROTO.z + 5],
+            [RAIL_RIGHT, y, PROTO.z],
+          ],
+          0.7,
+          0xe8e8e8,
+          "jumpers"
+        );
+
+      // ── Hover / tap: highlight the part and show its description.
+      const tip = document.getElementById("tip");
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let hovered = null,
+        pinned = null;
+      function setHighlight(key, on) {
+        // Some meshes (the protoboard) have one material per face, so handle arrays too.
+        for (const mesh of partMeshes[key] || []) {
+          for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+            if (!material.userData.baseEmissive) material.userData.baseEmissive = material.emissive.clone();
+            material.emissive.set(on ? (key === "board" ? 0x0b2a2b : 0x1d6f70) : material.userData.baseEmissive);
+          }
+        }
+      }
+      function showTip(key, clientX, clientY) {
+        const info = INFO[key];
+        tip.replaceChildren();
+        const h = document.createElement("h3");
+        h.textContent = info.title;
+        const p = document.createElement("div");
+        p.className = "part";
+        p.textContent = info.part;
+        const ul = document.createElement("ul");
+        for (const item of info.items) {
+          const li = document.createElement("li");
+          li.textContent = item;
+          ul.appendChild(li);
+        }
+        tip.append(h, p, ul);
+        tip.classList.add("show");
+        const pad = 14,
+          rect = tip.getBoundingClientRect();
+        let x = clientX + pad,
+          y = clientY + pad;
+        if (x + rect.width > window.innerWidth - 8) x = clientX - rect.width - pad;
+        if (y + rect.height > window.innerHeight - 8) y = Math.max(8, window.innerHeight - rect.height - 8);
+        tip.style.left = `${Math.max(8, x)}px`;
+        tip.style.top = `${y}px`;
+      }
+      function hideTip() {
+        tip.classList.remove("show");
+      }
+      function select(key, clientX, clientY) {
+        if (hovered !== key) {
+          if (hovered) setHighlight(hovered, false);
+          hovered = key;
+          if (key) setHighlight(key, true);
+        }
+        if (key) showTip(key, clientX, clientY);
+        else hideTip();
+      }
+      function pick(event) {
+        const rect = canvas.getBoundingClientRect();
+        pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+        raycaster.setFromCamera(pointer, camera);
+        const hit = raycaster.intersectObjects(pickable, false)[0];
+        return hit ? hit.object.userData.part : null;
+      }
+      canvas.addEventListener("pointermove", (event) => {
+        if (event.pointerType === "mouse") select(pick(event), event.clientX, event.clientY);
+      });
+      canvas.addEventListener("pointerleave", () => {
+        if (!pinned) select(null);
+      });
+      let downAt = null;
+      canvas.addEventListener("pointerdown", (event) => {
+        downAt = [event.clientX, event.clientY];
+      });
+      canvas.addEventListener("pointerup", (event) => {
+        if (!downAt || Math.hypot(event.clientX - downAt[0], event.clientY - downAt[1]) > 6) return; // a drag, not a tap
+        if (event.pointerType === "mouse") return; // mouse uses hover
+        const key = pick(event);
+        pinned = key && key !== pinned ? key : null; // touch: tap to show, tap again to hide
+        select(pinned, event.clientX, event.clientY);
+      });
+
+      // ── Views.
+      const VIEWS = { front: [140, 160, 1350], back: [-160, 180, -1350], side: [1150, 250, 520] };
+      let tween = null;
+      function goTo(name) {
+        controls.autoRotate = false;
+        const from = camera.position.clone(),
+          to = new THREE.Vector3(...VIEWS[name]);
+        const start = performance.now();
+        tween = (now) => {
+          const t = Math.min(1, (now - start) / 700),
+            e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+          camera.position.lerpVectors(from, to, e);
+          if (Math.abs(camera.position.z) < 50 && name !== "side") camera.position.x += (name === "back" ? -1 : 1) * 400 * Math.sin(Math.PI * e);
+          if (t >= 1) tween = null;
+        };
+        document.querySelectorAll("#views button").forEach((b) => b.classList.toggle("on", b.dataset.view === name));
+      }
+      document.querySelectorAll("#views button").forEach((b) => b.addEventListener("click", () => goTo(b.dataset.view)));
+
+      const wiringPanel = document.getElementById("wiring");
+      const wiringChip = document.getElementById("wiring-chip");
+      function showWiring(visible) {
+        wiringPanel.classList.toggle("show", visible);
+        wiringChip.classList.toggle("on", visible);
+        wiringChip.textContent = visible ? "Hide wiring diagram" : "Show wiring diagram";
+      }
+      wiringChip.addEventListener("click", () => showWiring(!wiringPanel.classList.contains("show")));
+      wiringPanel.addEventListener("click", () => showWiring(false));
+      window.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") showWiring(false);
+      });
+
+      camera.position.set(...VIEWS.front);
+      controls.target.set(0, 0, 0);
+      if (window.matchMedia("(hover: none)").matches)
+        document.getElementById("hint").textContent = "Drag to rotate · pinch to zoom · tap a part for details";
+
+      function resize() {
+        const width = canvas.clientWidth,
+          height = canvas.clientHeight;
+        renderer.setSize(width, height, false);
+        camera.aspect = width / height;
+        // Fit the board in narrow frames.
+        camera.fov = camera.aspect < 1 ? 35 / camera.aspect ** 0.6 : 35;
+        camera.updateProjectionMatrix();
+      }
+      new ResizeObserver(resize).observe(canvas);
+      resize();
+      document.getElementById("loading").remove();
+      renderer.setAnimationLoop((now) => {
+        if (tween) tween(now);
+        controls.update();
+        renderer.render(scene, camera);
+      });
+    </script>
+  </body>
+</html>
