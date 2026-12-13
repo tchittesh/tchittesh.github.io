@@ -37,7 +37,18 @@ ninja.data = [{
           handler: () => {
             window.location.href = "/assets/pdf/cv.pdf";
           },
-        },{id: "post-a-shallow-perspective-on-deep-neural-nets",
+        },{id: "post-understanding-birdcalls-acoustic-camera-calibration",
+        
+          title: "Understanding Birdcalls: Acoustic Camera Calibration",
+        
+        description: "Calibrating the acoustic camera and testing it out on a pasture of sheep",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/blog/2026/understanding-birdcalls-calibrated-acoustic-camera/";
+          
+        },
+      },{id: "post-a-shallow-perspective-on-deep-neural-nets",
         
           title: "A Shallow Perspective on Deep Neural Nets",
         
